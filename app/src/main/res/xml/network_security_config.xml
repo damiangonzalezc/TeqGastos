@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Los microservicios corren en el computador de desarrollo por HTTP (sin TLS),
+  así que se permite tráfico sin cifrar. mindicador.cl se consume por HTTPS.
+  En producción los microservicios deberían publicarse con HTTPS.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

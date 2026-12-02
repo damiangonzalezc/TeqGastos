@@ -1,20 +1,19 @@
 package cl.duoc.teqgastos.data.local
 
 import androidx.room.Entity
-import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Tabla local de gastos. El índice único (proveedor, N° comprobante)
- * impide a nivel de base de datos que una boleta se rinda dos veces.
+ * Copia local (caché) de un gasto del servidor. El id es el mismo que asigna ms-gastos.
+ * La regla de comprobante único la garantiza el servidor; aquí se consulta para avisar antes.
  */
 @Entity(
     tableName = "gastos",
-    indices = [Index(value = ["proveedor", "numeroComprobante"], unique = true)]
+    indices = [Index(value = ["proveedor", "numeroComprobante"]), Index("tecnicoEmail"), Index("estado")]
 )
 data class GastoEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @PrimaryKey val id: Long,
     val categoria: String,
     val medioPago: String,
     val monto: Int,
@@ -27,27 +26,16 @@ data class GastoEntity(
     val estado: String,
     val observacion: String?,
     val tecnicoEmail: String,
-    val creadoEn: Long = System.currentTimeMillis()
+    val registradoEpochDay: Long
 )
 
-/** Bitácora de auditoría: cada cambio de estado queda registrado y no se borra. */
-@Entity(
-    tableName = "historial",
-    foreignKeys = [
-        ForeignKey(
-            entity = GastoEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["gastoId"],
-            onDelete = ForeignKey.CASCADE
-        )
-    ],
-    indices = [Index("gastoId")]
-)
+/** Bitácora de auditoría descargada del servidor. */
+@Entity(tableName = "historial", indices = [Index("gastoId")])
 data class HistorialEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @androidx.room.PrimaryKey(autoGenerate = true) val id: Long = 0,
     val gastoId: Long,
     val estado: String,
     val usuarioEmail: String,
     val comentario: String?,
-    val fechaMillis: Long = System.currentTimeMillis()
+    val fecha: String
 )

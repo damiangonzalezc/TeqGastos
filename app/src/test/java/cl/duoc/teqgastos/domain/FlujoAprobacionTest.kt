@@ -56,4 +56,27 @@ class FlujoAprobacionTest {
         assertTrue(lineas[0].startsWith("id;fecha;tecnico"))
         assertFalse(csv.contains("PENDIENTE"))
     }
+
+    @Test fun `el tecnico elimina solo sus gastos pendientes u observados`() {
+        val ana = Usuario("ana@teqmed.cl", Rol.TECNICO)
+        val luis = Usuario("luis@teqmed.cl", Rol.TECNICO)
+        assertTrue(FlujoAprobacion.puedeEliminar(ana, gasto(EstadoGasto.PENDIENTE)))
+        assertTrue(FlujoAprobacion.puedeEliminar(ana, gasto(EstadoGasto.OBSERVADO)))
+        assertFalse(FlujoAprobacion.puedeEliminar(ana, gasto(EstadoGasto.APROBADO)))
+        assertFalse(FlujoAprobacion.puedeEliminar(luis, gasto(EstadoGasto.PENDIENTE)))
+        assertFalse(FlujoAprobacion.puedeEliminar(Usuario("jefe@teqmed.cl", Rol.JEFATURA), gasto(EstadoGasto.PENDIENTE)))
+    }
+
+    @Test fun `resumen y confirmaciones por rol`() {
+        assertEquals(EstadoGasto.PENDIENTE, FlujoAprobacion.resumen(Rol.TECNICO).first.second)
+        assertEquals(EstadoGasto.PENDIENTE, FlujoAprobacion.resumen(Rol.JEFATURA).first.second)
+        assertEquals(EstadoGasto.APROBADO, FlujoAprobacion.resumen(Rol.FINANZAS).first.second)
+        assertTrue(FlujoAprobacion.requiereConfirmacion(EstadoGasto.PAGADO))
+        // Todas las decisiones de jefatura y el pago se confirman
+        assertTrue(FlujoAprobacion.requiereConfirmacion(EstadoGasto.APROBADO))
+        assertTrue(FlujoAprobacion.requiereConfirmacion(EstadoGasto.OBSERVADO))
+        assertTrue(FlujoAprobacion.requiereConfirmacion(EstadoGasto.RECHAZADO))
+        assertFalse(FlujoAprobacion.requiereConfirmacion(EstadoGasto.PENDIENTE))
+        assertEquals(null, FlujoAprobacion.estadosVisibles(Rol.JEFATURA))
+    }
 }

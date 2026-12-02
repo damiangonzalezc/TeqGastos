@@ -16,10 +16,20 @@ import cl.duoc.teqgastos.ui.screens.settings.AjustesViewModel
 /** Fábrica central de ViewModels: les entrega sus dependencias desde AppContainer. */
 object AppViewModelProvider {
     val Factory = viewModelFactory {
-        initializer { LoginViewModel(deps().sessionManager) }
-        initializer { HomeViewModel(deps().gastoRepository, deps().sessionManager) }
-        initializer { GastoFormViewModel(createSavedStateHandle(), deps().gastoRepository, deps().sessionManager) }
-        initializer { DetalleViewModel(createSavedStateHandle(), deps().gastoRepository, deps().sessionManager) }
+        initializer {
+            LoginViewModel(deps().authRepository, deps().sessionManager, deps().settingsRepository)
+        }
+        initializer {
+            HomeViewModel(deps().gastosRepository, deps().sessionManager, deps().indicadoresRepository)
+        }
+        initializer {
+            GastoFormViewModel(createSavedStateHandle(), deps().gastosRepository, deps().sessionManager)
+        }
+        initializer {
+            DetalleViewModel(
+                createSavedStateHandle(), deps().gastosRepository, deps().sessionManager, deps().indicadoresRepository
+            )
+        }
         initializer { AjustesViewModel(deps().sessionManager, deps().settingsRepository) }
     }
 }

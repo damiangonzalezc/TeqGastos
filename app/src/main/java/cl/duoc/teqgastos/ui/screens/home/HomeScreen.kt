@@ -12,7 +12,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,7 +34,23 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.LaunchedEffect
+import cl.duoc.teqgastos.domain.Conversor
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.SwipeLeft
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.LocationOn
@@ -56,7 +73,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -78,7 +94,6 @@ import cl.duoc.teqgastos.ui.components.EstadoChip
 import cl.duoc.teqgastos.ui.components.icono
 import cl.duoc.teqgastos.ui.theme.TeqTheme
 import cl.duoc.teqgastos.util.ShareHelper
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,7 +106,40 @@ fun HomeScreen(
     val ui by vm.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+
+    // Cada vez que se entra a la bandeja se sincroniza con el servidor
+    LaunchedEffect(ui.usuario?.email) { vm.refrescar() }
+    LaunchedEffect(ui.red.csvParaCompartir) {
+        ui.red.csvParaCompartir?.let {
+            ShareHelper.compartirCsv(context, it)
+            vm.csvCompartido()
+        }
+    }
+    ui.red.porEliminar?.let { g ->
+        val rojo = TeqTheme.estados.rechazado
+        AlertDialog(
+            onDismissRequest = vm::cancelarEliminar,
+            icon = { Icon(Icons.Filled.Delete, null, tint = rojo.acento) },
+            title = { Text("¿Eliminar este gasto?") },
+            text = {
+                Text("${g.proveedor} · ${formatoClp(g.monto)}\nSe borrará del servidor y no podrá recuperarse.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = vm::confirmarEliminar,
+                    colors = ButtonDefaults.buttonColors(containerColor = rojo.acento, contentColor = rojo.sobreAcento)
+                ) { Text("Eliminar") }
+            },
+            dismissButton = { TextButton(onClick = vm::cancelarEliminar) { Text("Cancelar") } }
+        )
+    }
+
+    LaunchedEffect(ui.red.mensaje) {
+        ui.red.mensaje?.let {
+            snackbar.showSnackbar(it)
+            vm.mensajeMostrado()
+        }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -110,14 +158,7 @@ fun HomeScreen(
                 },
                 actions = {
                     if (ui.puedeExportar) {
-                        IconButton(onClick = {
-                            val csv = vm.generarExportacion()
-                            if (csv == null) {
-                                scope.launch { snackbar.showSnackbar("No hay gastos aprobados o pagados para exportar") }
-                            } else {
-                                ShareHelper.compartirCsv(context, csv)
-                            }
-                        }) {
+                        IconButton(onClick = vm::exportar) {
                             Icon(Icons.Filled.FileDownload, "Exportar a ERP")
                         }
                     }
@@ -136,14 +177,37 @@ fun HomeScreen(
             }
         }
     ) { padding ->
-        LazyColumn(
+        PullToRefreshBox(
+            isRefreshing = ui.red.sincronizando,
+            onRefresh = vm::refrescar,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(padding)
+        ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item { Resumen(ui) }
+
+            item { TarjetaIndicadores(ui.red) }
+
+            item {
+                AnimatedVisibility(
+                    visible = ui.red.error != null,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    BannerEstado(
+                        colores = TeqTheme.estados.rechazado,
+                        icono = Icons.Filled.CloudOff,
+                        titulo = "Sin conexión con el servidor",
+                        detalle = (ui.red.error ?: "") + "\nSe muestran los datos guardados. Toca para reintentar.",
+                        onClick = vm::refrescar
+                    )
+                }
+            }
 
             item {
                 AnimatedVisibility(
@@ -169,14 +233,75 @@ fun HomeScreen(
                 item { EstadoVacio(ui) }
             }
 
-            items(ui.gastosFiltrados, key = { it.id }) { gasto ->
-                GastoCard(
-                    gasto = gasto,
-                    mostrarTecnico = !ui.puedeRegistrar,
-                    onClick = { onVerGasto(gasto.id) },
-                    modifier = Modifier.animateItem()
-                )
+            if (ui.hayEliminables) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp)) {
+                        Icon(
+                            Icons.Filled.SwipeLeft, null,
+                            tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "Desliza a la izquierda o mantén presionado un gasto pendiente para eliminarlo",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
+                }
             }
+
+            items(ui.gastosFiltrados, key = { it.id }) { gasto ->
+                val eliminable = ui.puedeEliminar(gasto)
+                FilaDeslizable(
+                    habilitado = eliminable,
+                    onEliminar = { vm.pedirEliminar(gasto) },
+                    modifier = Modifier.animateItem()
+                ) {
+                    GastoCard(
+                        gasto = gasto,
+                        mostrarTecnico = !ui.puedeRegistrar,
+                        onClick = { onVerGasto(gasto.id) },
+                        onLongClick = if (eliminable) ({ vm.pedirEliminar(gasto) }) else null
+                    )
+                }
+            }
+        }
+        }
+    }
+}
+
+/** Valores del día de la UF y el dólar, desde la API externa mindicador.cl. */
+@Composable
+private fun TarjetaIndicadores(red: RedEstado) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(cs.surfaceContainerLow, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+    ) {
+        Icon(Icons.AutoMirrored.Filled.TrendingUp, null, tint = cs.primary, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        val ind = red.indicadores
+        when {
+            ind != null -> {
+                Column(Modifier.weight(1f)) {
+                    Text("UF hoy", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                    Text(Conversor.formatoIndicador(ind.uf), fontWeight = FontWeight.SemiBold)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("Dólar observado", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                    Text(Conversor.formatoIndicador(ind.dolar), fontWeight = FontWeight.SemiBold)
+                }
+                Text("mindicador.cl", style = MaterialTheme.typography.labelSmall, color = cs.outline)
+            }
+            red.errorIndicadores -> Text(
+                "Indicadores no disponibles sin internet",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant
+            )
+            else -> Text("Cargando UF y dólar…", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
     }
 }
@@ -260,8 +385,63 @@ private fun FiltrosEstado(ui: HomeUiState, onSeleccion: (EstadoGasto?) -> Unit) 
     }
 }
 
+/**
+ * Deslizar a la izquierda muestra el fondo rojo y pide confirmación (la tarjeta vuelve a su lugar;
+ * solo se borra si el usuario confirma en el diálogo).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GastoCard(gasto: Gasto, mostrarTecnico: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun FilaDeslizable(
+    habilitado: Boolean,
+    onEliminar: () -> Unit,
+    modifier: Modifier = Modifier,
+    contenido: @Composable () -> Unit
+) {
+    if (!habilitado) {
+        Box(modifier) { contenido() }
+        return
+    }
+    val haptic = LocalHapticFeedback.current
+    val estado = rememberSwipeToDismissBoxState(
+        confirmValueChange = { valor ->
+            if (valor == SwipeToDismissBoxValue.EndToStart) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onEliminar()
+            }
+            false
+        }
+    )
+    val rojo = TeqTheme.estados.rechazado
+    SwipeToDismissBox(
+        state = estado,
+        modifier = modifier,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            Row(
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(rojo.acento, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 20.dp)
+            ) {
+                Text("Eliminar", color = rojo.sobreAcento, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(8.dp))
+                Icon(Icons.Filled.Delete, null, tint = rojo.sobreAcento)
+            }
+        }
+    ) { contenido() }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun GastoCard(
+    gasto: Gasto,
+    mostrarTecnico: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null
+) {
     val colores = TeqTheme.estados.de(gasto.estado)
     val barra by animateColorAsState(colores.acento, tween(500), label = "barraEstado")
 
@@ -270,7 +450,7 @@ private fun GastoCard(gasto: Gasto, mostrarTecnico: Boolean, onClick: () -> Unit
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         Row(Modifier.height(IntrinsicSize.Min)) {
             // Barra lateral con el color del estado

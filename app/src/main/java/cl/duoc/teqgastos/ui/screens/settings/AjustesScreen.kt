@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,6 +19,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import cl.duoc.teqgastos.ui.components.ValidatedTextField
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
@@ -75,6 +83,7 @@ fun AjustesScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .imePadding() // el campo de IP del servidor no queda bajo el teclado
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -131,6 +140,27 @@ fun AjustesScreen(
                 )
             }
 
+            // ---------- Servidor de microservicios ----------
+            Seccion("Servidor") {
+                ValidatedTextField(
+                    value = ui.form.texto,
+                    onValueChange = vm::onServidor,
+                    label = "IP de los microservicios",
+                    placeholder = "192.168.1.20",
+                    icon = Icons.Filled.Dns,
+                    error = ui.form.error,
+                    mostrarValido = ui.form.guardado,
+                    ayuda = "Emulador: 10.0.2.2 · Teléfono: IP del PC en la misma red (puertos 8081 y 8082)",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { vm.guardarServidor() })
+                )
+                OutlinedButton(onClick = vm::guardarServidor, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Save, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (ui.form.guardado) "Guardado" else "Guardar servidor")
+                }
+            }
+
             // ---------- Leyenda de estados ----------
             Seccion("Estados de un gasto") {
                 LeyendaEstados()
@@ -146,7 +176,7 @@ fun AjustesScreen(
             }
 
             Text(
-                "TeqGastos v0.2 · Prototipo DSY1105",
+                "TeqGastos v1.0 · DSY1105",
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.outline,
                 modifier = Modifier.align(Alignment.CenterHorizontally)

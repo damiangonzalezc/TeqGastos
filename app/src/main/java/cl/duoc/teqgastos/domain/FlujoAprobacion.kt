@@ -27,13 +27,21 @@ object FlujoAprobacion {
             usuario.email == gasto.tecnicoEmail &&
             gasto.estado == EstadoGasto.OBSERVADO
 
+    /** El técnico dueño puede eliminar su gasto mientras no tenga una decisión positiva. */
+    fun puedeEliminar(usuario: Usuario, gasto: Gasto): Boolean =
+        usuario.rol == Rol.TECNICO &&
+            usuario.email == gasto.tecnicoEmail &&
+            (gasto.estado == EstadoGasto.PENDIENTE || gasto.estado == EstadoGasto.OBSERVADO)
+
     /** Observar o rechazar exige un motivo escrito. */
     fun requiereComentario(destino: EstadoGasto): Boolean =
         destino == EstadoGasto.OBSERVADO || destino == EstadoGasto.RECHAZADO
 
-    /** Decisiones definitivas que piden confirmación antes de aplicarse. */
-    fun requiereConfirmacion(destino: EstadoGasto): Boolean =
-        destino == EstadoGasto.RECHAZADO || destino == EstadoGasto.PAGADO
+    /**
+     * Toda decisión de jefatura (aprobar, observar, rechazar) y el registro de pago
+     * se confirman en un diálogo antes de enviarse al servidor.
+     */
+    fun requiereConfirmacion(destino: EstadoGasto): Boolean = destino != EstadoGasto.PENDIENTE
 
     /** Estados que ve cada rol en su bandeja (null = todos). */
     fun estadosVisibles(rol: Rol): Set<EstadoGasto>? = when (rol) {

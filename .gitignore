@@ -9,3 +9,19 @@
 .externalNativeBuild/
 .cxx/
 .kotlin/
+
+# Firma del APK: nunca subir claves reales
+keystore.properties
+*.jks
+*.keystore
+
+# Backend
+backend/*/target/
+backend/*/.idea/
+
+# Archivos temporales de trabajo
+aplicar-mejoras.bat
+mejoras-ui.zip
+app/src.zip
+backend/.herramientas/
+backend/**/target/

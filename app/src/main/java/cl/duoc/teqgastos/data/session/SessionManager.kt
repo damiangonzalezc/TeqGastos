@@ -3,19 +3,20 @@ package cl.duoc.teqgastos.data.session
 import android.content.Context
 import androidx.core.content.edit
 import cl.duoc.teqgastos.domain.Rol
+import cl.duoc.teqgastos.domain.Sesion
 import cl.duoc.teqgastos.domain.Usuario
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** Guarda la sesión en SharedPreferences para que sobreviva al cierre de la app. */
-class SessionManager(context: Context) {
+class SessionManager(context: Context) : Sesion {
 
     private val prefs = context.getSharedPreferences("sesion", Context.MODE_PRIVATE)
     private val _usuario = MutableStateFlow(leer())
-    val usuario: StateFlow<Usuario?> = _usuario.asStateFlow()
+    override val usuario: StateFlow<Usuario?> = _usuario.asStateFlow()
 
-    fun iniciar(usuario: Usuario) {
+    override fun iniciar(usuario: Usuario) {
         prefs.edit {
             putString(KEY_EMAIL, usuario.email)
             putString(KEY_ROL, usuario.rol.name)
@@ -23,7 +24,7 @@ class SessionManager(context: Context) {
         _usuario.value = usuario
     }
 
-    fun cerrar() {
+    override fun cerrar() {
         prefs.edit { clear() }
         _usuario.value = null
     }

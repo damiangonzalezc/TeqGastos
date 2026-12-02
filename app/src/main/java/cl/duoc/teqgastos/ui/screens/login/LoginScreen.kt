@@ -1,5 +1,15 @@
 package cl.duoc.teqgastos.ui.screens.login
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
+import cl.duoc.teqgastos.ui.components.BannerEstado
+import cl.duoc.teqgastos.ui.theme.TeqTheme
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -27,7 +37,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -95,6 +104,36 @@ fun LoginScreen(
         if (ui.intentosFallidos > 0) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 
+    if (ui.editandoServidor) {
+        AlertDialog(
+            onDismissRequest = vm::cerrarServidor,
+            icon = { Icon(Icons.Filled.Dns, null) },
+            title = { Text("Servidor de TeqGastos") },
+            text = {
+                Column {
+                    Text(
+                        "IP del computador donde corren los microservicios. En el emulador usa 10.0.2.2; " +
+                            "en un teléfono, la IP del PC en la misma red Wi-Fi.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    ValidatedTextField(
+                        value = ui.servidorBorrador,
+                        onValueChange = vm::onServidorBorrador,
+                        label = "IP o nombre",
+                        placeholder = "192.168.1.20",
+                        icon = Icons.Filled.Dns,
+                        error = ui.errorServidorCampo,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { vm.guardarServidor() })
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = vm::guardarServidor) { Text("Guardar") } },
+            dismissButton = { TextButton(onClick = vm::cerrarServidor) { Text("Cancelar") } }
+        )
+    }
+
     Box(
         Modifier
             .fillMaxSize()
@@ -104,8 +143,8 @@ fun LoginScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .systemBarsPadding()
-                .verticalScroll(rememberScrollState())
                 .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
@@ -189,35 +228,51 @@ fun LoginScreen(
                 }
 
                 Spacer(Modifier.height(28.dp))
+                // Error devuelto por ms-usuarios (credenciales, rol o sin conexión)
+                AnimatedVisibility(visible = ui.errorServidor != null) {
+                    BannerEstado(
+                        colores = TeqTheme.estados.rechazado,
+                        icono = Icons.Filled.ErrorOutline,
+                        titulo = "No se pudo ingresar",
+                        detalle = ui.errorServidor,
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    )
+                }
                 Button(
                     onClick = vm::ingresar,
+                    enabled = !ui.cargando,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
                         .graphicsLayer { translationX = shake }
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Login, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Ingresar", fontWeight = FontWeight.SemiBold)
+                    if (ui.cargando) {
+                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = cs.onPrimary)
+                    } else {
+                        Icon(Icons.AutoMirrored.Filled.Login, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Ingresar", fontWeight = FontWeight.SemiBold)
+                    }
                 }
 
                 Spacer(Modifier.height(20.dp))
+                // Servidor donde corren los microservicios (se puede cambiar)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(cs.surfaceContainerHigh, RoundedCornerShape(12.dp))
+                        .clickable(onClick = vm::abrirServidor)
                         .padding(12.dp)
                 ) {
-                    Icon(Icons.Filled.Info, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.Dns, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(
-                        "Prototipo sin servidor: ingresa con cualquier correo ${LoginValidator.DOMINIO} " +
-                            "y elige el rol que quieres probar.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text("Servidor", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                        Text(ui.servidor, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+                    }
+                    Icon(Icons.Filled.Edit, "Cambiar servidor", tint = cs.primary, modifier = Modifier.size(18.dp))
                 }
             }
         }

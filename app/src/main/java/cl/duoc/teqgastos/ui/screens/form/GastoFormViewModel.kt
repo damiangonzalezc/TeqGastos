@@ -3,13 +3,13 @@ package cl.duoc.teqgastos.ui.screens.form
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import cl.duoc.teqgastos.data.repository.GastoRepository
-import cl.duoc.teqgastos.data.session.SessionManager
 import cl.duoc.teqgastos.domain.Categoria
 import cl.duoc.teqgastos.domain.Gasto
 import cl.duoc.teqgastos.domain.GastoErrores
 import cl.duoc.teqgastos.domain.GastoInput
 import cl.duoc.teqgastos.domain.GastoValidator
+import cl.duoc.teqgastos.domain.GastosRepository
+import cl.duoc.teqgastos.domain.Sesion
 import cl.duoc.teqgastos.domain.MedioPago
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,13 +31,16 @@ data class GastoFormUiState(
     val fotoUri: String? = null,
     val latitud: Double? = null,
     val longitud: Double? = null,
+    /** Dirección aproximada del punto (solo informativa, se calcula en el teléfono). */
+    val direccion: String? = null,
     val buscandoUbicacion: Boolean = false,
     val mensajeUbicacion: String? = null,
     val errores: GastoErrores = GastoErrores(),
     val intentado: Boolean = false,
     val intentosFallidos: Int = 0,
     val guardando: Boolean = false,
-    val guardado: Boolean = false
+    val guardado: Boolean = false,
+    val errorServidor: String? = null
 ) {
     val esEdicion: Boolean get() = idEdicion != null
     fun aInput() = GastoInput(categoria, medioPago, monto, fecha, proveedor, numeroComprobante, fotoUri)
@@ -51,8 +54,8 @@ data class GastoFormUiState(
  */
 class GastoFormViewModel(
     savedStateHandle: SavedStateHandle,
-    private val repo: GastoRepository,
-    private val session: SessionManager
+    private val repo: GastosRepository,
+    private val session: Sesion
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(GastoFormUiState())
@@ -94,7 +97,7 @@ class GastoFormViewModel(
 
     fun onUbicacion(lat: Double?, lon: Double?) = _ui.update {
         it.copy(
-            latitud = lat, longitud = lon, buscandoUbicacion = false,
+            latitud = lat, longitud = lon, direccion = null, buscandoUbicacion = false,
             mensajeUbicacion = if (lat == null) "No se pudo obtener la ubicación. Activa el GPS e inténtalo de nuevo." else null
         )
     }
@@ -103,7 +106,16 @@ class GastoFormViewModel(
         it.copy(buscandoUbicacion = false, mensajeUbicacion = "Permiso de ubicación denegado. Puedes guardar el gasto sin ella.")
     }
 
-    fun quitarUbicacion() = _ui.update { it.copy(latitud = null, longitud = null, mensajeUbicacion = null) }
+    /** Lugar elegido a mano en el mapa o con el buscador de direcciones. */
+    fun onLugarElegido(lat: Double, lon: Double, direccion: String?) = _ui.update {
+        it.copy(latitud = lat, longitud = lon, direccion = direccion, buscandoUbicacion = false, mensajeUbicacion = null)
+    }
+
+    fun onDireccion(direccion: String?) = _ui.update { it.copy(direccion = direccion) }
+
+    fun errorMostrado() = _ui.update { it.copy(errorServidor = null) }
+
+    fun quitarUbicacion() = _ui.update { it.copy(latitud = null, longitud = null, direccion = null, mensajeUbicacion = null) }
 
     fun guardar() {
         val estado = _ui.value
@@ -116,8 +128,8 @@ class GastoFormViewModel(
         val usuario = session.usuario.value ?: return
 
         viewModelScope.launch {
-            _ui.update { it.copy(guardando = true) }
-            // Regla clave del caso: un comprobante no puede rendirse dos veces
+            _ui.update { it.copy(guardando = true, errorServidor = null) }
+            // Regla clave del caso: un comprobante no puede rendirse dos veces (aviso rápido con la caché)
             if (repo.comprobanteYaRendido(estado.proveedor, estado.numeroComprobante, estado.idEdicion ?: 0)) {
                 fallo(errores.copy(numeroComprobante = "Este comprobante ya fue rendido"))
                 return@launch
@@ -135,8 +147,20 @@ class GastoFormViewModel(
                 longitud = estado.longitud,
                 tecnicoEmail = usuario.email
             )
-            if (estado.esEdicion) repo.corregir(gasto, usuario.email) else repo.registrar(gasto, usuario.email)
-            _ui.update { it.copy(guardando = false, guardado = true) }
+            // El servidor vuelve a validar todo; si rechaza, se muestra su mensaje
+            val resultado = if (estado.esEdicion) repo.corregir(gasto, usuario.email) else repo.registrar(gasto)
+            resultado
+                .onSuccess { _ui.update { it.copy(guardando = false, guardado = true) } }
+                .onFailure { e ->
+                    val msg = e.message ?: "No se pudo guardar"
+                    if (msg.contains("comprobante", ignoreCase = true)) {
+                        fallo(errores.copy(numeroComprobante = msg))
+                    } else {
+                        _ui.update {
+                            it.copy(guardando = false, errorServidor = msg, intentosFallidos = it.intentosFallidos + 1)
+                        }
+                    }
+                }
         }
     }
 
